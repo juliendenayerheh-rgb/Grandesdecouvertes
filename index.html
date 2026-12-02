@@ -1,0 +1,2737 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="moderne">
+  <title>L’expédition des Grandes Découvertes — Jeu éducatif &amp; Tableau des scores</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Lexend:wght@100..900&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces */
+      --background: #f4ecdc;
+      --surface-container-low: #fbf6ea;
+      --surface-container: #e9dcc0;
+      --surface-container-high: #e0cfaa;
+
+      /* Ink */
+      --on-surface: #2b2a26;
+      --on-surface-variant: #55524a;
+
+      /* Rules */
+      --outline: #2b2a26;
+      --outline-variant: #d9cdb3;
+
+      /* Accents */
+      --primary: #1f6f6b;
+      --on-primary: #ffffff;
+      --primary-container: #bcd9d2;
+      --on-primary-container: #17504d;
+      --secondary: #ad431b;
+      --tertiary: #e0a526;
+      --error: #9a1f3a;
+      --on-error: #ffffff;
+
+      /* Data series */
+      --data-1: #1f6f6b;
+      --data-2: #d9572b;
+      --data-3: #a87710;
+      --data-4: #6b4a2e;
+      --data-context: #a39880;
+
+      /* Fonts */
+      --font-headline: 'DM Serif Display', serif;
+      --font-body: 'Lexend', sans-serif;
+      --font-label: 'Lexend', sans-serif;
+
+      /* Shape */
+      --rounded: 9999px;
+      --rounded-lg: 2.25rem 0.5rem 2.25rem 0.5rem;
+      --rounded-full: 9999px;
+
+      /* Style effects */
+      --ink-border: 2px solid var(--outline);
+      --leaf-mirror: 0.5rem 2.25rem 0.5rem 2.25rem;
+      --orb-r: 2.25rem;
+      --orb-r-small: 1.75rem;
+      --orb-clearance: 10rem;
+      --orbs:
+        radial-gradient(circle at calc(100% - 4.375rem) 4.5rem, color-mix(in srgb, var(--data-2) 90%, transparent) var(--orb-r-small), transparent calc(var(--orb-r-small) + 1px)),
+        radial-gradient(circle at calc(100% - 6.25rem) 3.625rem, color-mix(in srgb, var(--primary) 85%, transparent) var(--orb-r), transparent calc(var(--orb-r) + 1px)),
+        radial-gradient(circle at calc(100% - 8.75rem) 4.375rem, var(--tertiary) var(--orb-r), transparent calc(var(--orb-r) + 1px));
+
+      /* Shared semantic tokens */
+      --positive: #1d6b47;
+      --positive-bg: #cde8d9;
+      --error-bg: #f6d5dd;
+      --warning: #8f5e08;
+      --mustard-wash: color-mix(in srgb, var(--tertiary) 45%, var(--background));
+      --mustard-soft: color-mix(in srgb, var(--tertiary) 24%, var(--background));
+      --sage-soft: color-mix(in srgb, var(--primary-container) 55%, var(--background));
+      --primary-hover: #175451;
+      --secondary-hover: #8d3514;
+      --focus: var(--primary);
+
+      /* Type scale (tool) */
+      --display-size: clamp(1.85rem, 1.4rem + 1.5vw, 2.55rem);
+      --headline-size: clamp(1.3rem, 1.12rem + 0.55vw, 1.65rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+      --body-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+      --label-size: 0.75rem;
+
+      /* Spacing scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+      --space-3xl: 6rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.6;
+      scroll-behavior: smooth;
+    }
+    header { position: static !important; }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-xl);
+      padding: var(--space-lg);
+      max-width: 1200px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Focus rings */
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* Typography */
+    h1, h2, h3 {
+      font-family: var(--font-headline);
+      font-weight: 400;
+      color: var(--on-surface);
+      margin: 0;
+    }
+    h1 {
+      font-size: var(--display-size);
+      letter-spacing: -0.01em;
+      line-height: 1.08;
+      max-width: 20ch;
+    }
+    h1 em {
+      font-style: normal;
+      color: var(--secondary);
+    }
+    h2 {
+      font-size: var(--headline-size);
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+    }
+    h3 {
+      font-size: var(--subhead-size);
+      line-height: 1.25;
+    }
+    p {
+      margin: 0;
+      max-width: 65ch;
+    }
+
+    .label-text {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+    }
+
+    /* Title block with multiplied orbs */
+    .title-block {
+      background-color: var(--background);
+      background-image: var(--orbs);
+      background-blend-mode: multiply;
+      background-repeat: no-repeat;
+      padding: var(--space-lg) 0 var(--space-md);
+      border-bottom: 2px solid var(--outline-variant);
+    }
+    .title-block > * {
+      padding-inline-end: var(--orb-clearance);
+    }
+    .title-kicker {
+      display: inline-block;
+      background: var(--secondary);
+      color: var(--on-primary);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      margin-bottom: var(--space-sm);
+    }
+    .title-lede {
+      margin-top: var(--space-sm);
+      color: var(--on-surface-variant);
+      max-width: 62ch;
+    }
+    .top-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-top: var(--space-md);
+    }
+
+    /* Pills, chips, buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-lg);
+      border-radius: var(--rounded);
+      border: var(--ink-border);
+      font-family: var(--font-label);
+      font-size: var(--body-size);
+      font-weight: 500;
+      line-height: 1.2;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background-color var(--dur-micro) var(--ease-out),
+                  color var(--dur-micro) var(--ease-out),
+                  transform var(--dur-micro) var(--ease-out);
+    }
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-color: var(--outline);
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--on-primary);
+      border-color: var(--outline);
+    }
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--secondary-hover);
+    }
+    .btn-tertiary {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border-color: var(--outline);
+    }
+    .btn-tertiary:hover:not(:disabled) {
+      background: var(--surface-container-high);
+    }
+    .btn-ink {
+      background: var(--on-surface);
+      color: var(--background);
+      border-color: var(--outline);
+    }
+    .btn-ink:hover:not(:disabled) {
+      background: var(--on-surface-variant);
+    }
+    .btn-danger {
+      background: var(--error);
+      color: var(--on-error);
+      border-color: var(--outline);
+    }
+    .btn-compact {
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-md);
+      font-size: 0.875rem;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      border-radius: var(--rounded-full);
+      background: var(--on-surface);
+      color: var(--background);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      padding: var(--space-xs) var(--space-md);
+    }
+    .chip-teal {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    .chip-sage {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      border: 1.5px solid var(--outline);
+    }
+    .chip-orange {
+      background: var(--secondary);
+      color: var(--on-primary);
+    }
+
+    /* Leaf cards */
+    .leaf {
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      background: var(--mustard-wash);
+      color: var(--on-surface);
+    }
+    .leaf-mirror {
+      border-radius: var(--leaf-mirror);
+      background: var(--primary-container);
+    }
+    .leaf-cream {
+      background: var(--surface-container-low);
+    }
+    .leaf-sand {
+      background: var(--surface-container);
+      border-radius: var(--leaf-mirror);
+    }
+
+    /* Form controls */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .field-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface);
+    }
+    .pill-input,
+    .pill-select {
+      min-height: 44px;
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      color: var(--on-surface);
+      background: var(--surface-container-low);
+      border: var(--ink-border);
+      border-radius: var(--rounded);
+      padding: var(--space-sm) var(--space-lg);
+      width: 100%;
+    }
+    .pill-select {
+      padding-right: 2.5rem;
+      cursor: pointer;
+    }
+    .pill-input:focus-visible,
+    .pill-select:focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+    .pill-input.input-error {
+      background: var(--error-bg);
+      outline: 2px solid var(--error);
+    }
+    .field-error {
+      color: var(--error);
+      font-size: 0.875rem;
+      font-weight: 500;
+      min-height: 1.25rem;
+    }
+
+    /* Setup / Lobby layout */
+    .setup-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .mission-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: var(--space-sm);
+      margin-top: var(--space-xs);
+    }
+    .mission-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-md);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      border: var(--ink-border);
+      border-radius: var(--leaf-mirror);
+      font-family: var(--font-body);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .mission-btn:hover {
+      background: var(--surface-container);
+    }
+    .mission-btn.active {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+    .mission-btn.active .mission-meta {
+      color: var(--primary-container);
+    }
+    .mission-title {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .mission-meta {
+      font-size: 0.8rem;
+      color: var(--on-surface-variant);
+    }
+
+    .quick-players {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-top: var(--space-sm);
+    }
+    .player-pill-btn {
+      min-height: 44px;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: var(--ink-border);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-family: var(--font-label);
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .player-pill-btn:hover {
+      background: var(--primary-container);
+    }
+
+    .rules-list {
+      list-style: none;
+      padding: 0;
+      margin: var(--space-md) 0 0;
+      display: grid;
+      gap: var(--space-sm);
+    }
+    .rules-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-sm);
+      font-size: 0.9375rem;
+    }
+    .rule-badge {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--rounded-full);
+      background: var(--on-surface);
+      color: var(--background);
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    /* Active Game Panel */
+    .game-hud {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-md);
+      padding-bottom: var(--space-md);
+      border-bottom: 2px solid var(--outline-variant);
+    }
+    .hud-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .progress-wrap {
+      margin: var(--space-md) 0 var(--space-lg);
+    }
+    .progress-track {
+      position: relative;
+      height: 14px;
+      border-radius: var(--rounded-full);
+      background: var(--surface-container);
+      border: var(--ink-border);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width var(--dur-short) var(--ease-out);
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: var(--space-xs);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .question-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.15fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .visual-anchor {
+      background: var(--surface-container-low);
+      border: var(--ink-border);
+      border-radius: var(--leaf-mirror);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    .map-container {
+      width: 100%;
+      min-height: 310px;
+      border-radius: 1rem;
+      overflow: hidden;
+      background: var(--sage-soft);
+      border: 1.5px solid var(--outline-variant);
+      position: relative;
+    }
+    .map-container svg {
+      display: block;
+      width: 100%;
+      height: 310px;
+    }
+    .map-sphere { fill: var(--sage-soft); }
+    .map-graticule { fill: none; stroke: var(--outline-variant); stroke-width: 0.7; stroke-dasharray: 2 3; }
+    .map-land { fill: var(--surface-container); stroke: var(--on-surface-variant); stroke-width: 0.6; }
+    .map-land-highlight { fill: var(--mustard-wash); stroke: var(--outline); stroke-width: 0.8; }
+    .map-route {
+      fill: none;
+      stroke: var(--secondary);
+      stroke-width: 3;
+      stroke-linecap: round;
+      stroke-dasharray: 6 5;
+    }
+    .map-pin-start { fill: var(--primary); stroke: var(--surface-container-low); stroke-width: 2; }
+    .map-pin-end { fill: var(--secondary); stroke: var(--surface-container-low); stroke-width: 2; }
+    .map-label {
+      font-family: var(--font-label);
+      font-size: 11px;
+      font-weight: 600;
+      fill: var(--on-surface);
+      paint-order: stroke;
+      stroke: var(--surface-container-low);
+      stroke-width: 3px;
+      stroke-linejoin: round;
+    }
+
+    .instrument-svg-wrap {
+      width: 100%;
+      min-height: 290px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--mustard-soft);
+      border-radius: 1rem;
+      border: 1.5px solid var(--outline-variant);
+      padding: var(--space-md);
+    }
+    .instrument-svg-wrap svg {
+      width: 100%;
+      max-width: 340px;
+      height: 260px;
+    }
+    .visual-caption {
+      font-size: 0.85rem;
+      color: var(--on-surface-variant);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    .question-box {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+    .question-prompt {
+      font-family: var(--font-headline);
+      font-size: clamp(1.25rem, 1.05rem + 0.6vw, 1.55rem);
+      line-height: 1.25;
+      color: var(--on-surface);
+    }
+    .options-list {
+      display: grid;
+      gap: var(--space-sm);
+    }
+    .option-btn {
+      display: flex;
+      align-items: center;
+      gap: var(--space-md);
+      width: 100%;
+      min-height: 52px;
+      padding: var(--space-sm) var(--space-lg);
+      border-radius: var(--rounded-full);
+      border: var(--ink-border);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: 0.96rem;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out),
+                  color var(--dur-micro) var(--ease-out);
+    }
+    .option-btn:hover:not(:disabled) {
+      background: var(--surface-container);
+    }
+    .option-btn:disabled {
+      cursor: default;
+    }
+    .option-key {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--rounded-full);
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border: 1.5px solid var(--outline);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+    .option-btn.is-correct {
+      background: var(--positive-bg);
+      color: var(--on-surface);
+      outline: 2px solid var(--positive);
+    }
+    .option-btn.is-correct .option-key {
+      background: var(--positive);
+      color: var(--on-primary);
+      border-color: var(--positive);
+    }
+    .option-btn.is-wrong {
+      background: var(--error-bg);
+      color: var(--on-surface);
+      outline: 2px solid var(--error);
+    }
+    .option-btn.is-wrong .option-key {
+      background: var(--error);
+      color: var(--on-error);
+      border-color: var(--error);
+    }
+
+    .feedback-banner {
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+    .feedback-banner.ok {
+      background: var(--positive-bg);
+    }
+    .feedback-banner.ko {
+      background: var(--error-bg);
+    }
+    .feedback-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--space-sm);
+      font-weight: 600;
+    }
+    .feedback-actions {
+      display: flex;
+      justify-content: flex-end;
+      margin-top: var(--space-xs);
+    }
+
+    /* End of voyage certificate */
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: var(--space-md);
+      margin: var(--space-lg) 0;
+    }
+    .metric-tile {
+      border: var(--ink-border);
+      border-radius: var(--leaf-mirror);
+      background: var(--surface-container-low);
+      padding: var(--space-md);
+    }
+    .metric-val {
+      font-family: var(--font-headline);
+      font-size: clamp(1.6rem, 1.3rem + 0.9vw, 2.15rem);
+      line-height: 1.1;
+      color: var(--on-surface);
+      margin: var(--space-xs) 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Revision deck */
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: var(--space-md);
+      padding-bottom: var(--space-sm);
+      border-bottom: 2px solid var(--outline);
+    }
+    .revision-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+      gap: var(--space-md);
+      margin-top: var(--space-md);
+    }
+    .rev-card {
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md);
+      background: var(--surface-container-low);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+    .rev-card:nth-child(even) {
+      border-radius: var(--leaf-mirror);
+      background: var(--sage-soft);
+    }
+    .rev-date {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      color: var(--secondary);
+      letter-spacing: 0.06em;
+    }
+
+    /* Scoreboard Dashboard */
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+      gap: var(--space-md);
+    }
+    .kpi-leaf {
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md) var(--space-lg);
+      background: var(--mustard-wash);
+    }
+    .kpi-leaf:nth-child(even) {
+      border-radius: var(--leaf-mirror);
+      background: var(--primary-container);
+    }
+    .kpi-value {
+      font-family: var(--font-headline);
+      font-size: clamp(1.75rem, 1.4rem + 1vw, 2.3rem);
+      line-height: 1.05;
+      margin: var(--space-xs) 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dashboard-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+    .chart-panel {
+      border: var(--ink-border);
+      border-radius: var(--leaf-mirror);
+      background: var(--surface-container-low);
+      padding: var(--space-lg);
+    }
+    .chart-container {
+      min-height: 240px;
+      margin-top: var(--space-md);
+    }
+    .chart-container svg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .controls-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+      gap: var(--space-sm);
+      align-items: end;
+      margin-bottom: var(--space-md);
+    }
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      background: var(--surface-container-low);
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-md);
+    }
+    table.score-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+    }
+    .score-table th {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+      padding: var(--space-sm) var(--space-sm);
+      border-bottom: 2px solid var(--outline);
+      white-space: nowrap;
+    }
+    .score-table td {
+      padding: var(--space-sm) var(--space-sm);
+      border-bottom: 1px solid var(--outline-variant);
+      vertical-align: middle;
+    }
+    .score-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+    .score-table tbody tr.top-row {
+      background: var(--mustard-soft);
+    }
+
+    .empty-state {
+      border: var(--ink-border);
+      border-radius: var(--rounded-lg);
+      background: var(--surface-container-low);
+      padding: var(--space-xl) var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-md);
+    }
+
+    .sources-footer {
+      border-top: 2px solid var(--outline-variant);
+      padding: var(--space-md) 0 var(--space-xl);
+      color: var(--on-surface-variant);
+      font-size: 0.875rem;
+    }
+
+    .hidden { display: none !important; }
+
+    /* Responsive adjustments */
+    @media (max-width: 860px) {
+      .setup-grid,
+      .question-stage,
+      .dashboard-split {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-md);
+        gap: var(--space-lg);
+      }
+      .title-block > * {
+        padding-inline-end: 0;
+      }
+      .title-block {
+        background-image: none;
+      }
+      .leaf, .chart-panel, .table-wrap {
+        padding: var(--space-md);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <!-- Title Block -->
+    <header class="title-block">
+      <span class="title-kicker">Histoire · Jeu d’exploration</span>
+      <h1>L’expédition des Grandes <em>Découvertes</em></h1>
+      <p class="title-lede">
+        Entre ton prénom, largue les amarres et relève les défis sur les explorateurs (Colomb, Magellan, Vasco de Gama, Marco Polo, Jacques Cartier, Vespucci, Cook) et leurs inventions (boussole, astrolabe, portulan, caravelle, imprimerie).
+      </p>
+      <nav class="top-nav" aria-label="Navigation principale">
+        <a href="#zone-jeu" class="btn btn-primary btn-compact">
+          <i data-lucide="compass" width="18" height="18" aria-hidden="true"></i>
+          Zone de jeu
+        </a>
+        <a href="#tableau-scores" class="btn btn-tertiary btn-compact">
+          <i data-lucide="trophy" width="18" height="18" aria-hidden="true"></i>
+          Tableau des scores (<span id="nav-score-count">0</span>)
+        </a>
+        <button type="button" class="btn btn-tertiary btn-compact" id="toggle-revision-btn" aria-expanded="false" onclick="toggleRevisionDeck()">
+          <i data-lucide="book-open" width="18" height="18" aria-hidden="true"></i>
+          Fiches de révision
+        </button>
+        <span id="active-player-chip" class="chip chip-sage hidden"></span>
+      </nav>
+    </header>
+
+    <!-- Collapsible Revision Reference Deck -->
+    <section id="fiches-revision" class="hidden" aria-label="Fiches de révision">
+      <div class="section-head">
+        <div>
+          <span class="label-text">Mémo historique</span>
+          <h2>Explorateurs &amp; inventions clés</h2>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
+          <button type="button" class="btn btn-ink btn-compact" data-rev-filter="all" onclick="filterRevision('all')">Tout voir (12)</button>
+          <button type="button" class="btn btn-tertiary btn-compact" data-rev-filter="explorateurs" onclick="filterRevision('explorateurs')">Explorateurs (7)</button>
+          <button type="button" class="btn btn-tertiary btn-compact" data-rev-filter="instruments" onclick="filterRevision('instruments')">Inventions (5)</button>
+        </div>
+      </div>
+      <div id="revision-grid" class="revision-grid"></div>
+    </section>
+
+    <!-- Zone de jeu -->
+    <main id="zone-jeu">
+      <!-- Phase 1: Lobby & Player Name Entry -->
+      <section id="view-lobby" class="setup-grid" aria-label="Préparation de l'expédition">
+        <div class="leaf">
+          <span class="label-text">Étape 1 · Inscription à bord</span>
+          <h2 style="margin-top:var(--space-xs);">Qui prend la barre aujourd’hui ?</h2>
+          <p style="margin-top:var(--space-xs); color:var(--on-surface-variant);">
+            Saisis ton prénom pour enregistrer tes découvertes et apparaître dans le tableau des scores.
+          </p>
+
+          <form id="start-form" onsubmit="handleStartSubmit(event)" style="margin-top:var(--space-lg); display:grid; gap:var(--space-md);">
+            <div class="field-group">
+              <label for="player-name-input" class="field-label">Prénom du joueur</label>
+              <input
+                type="text"
+                id="player-name-input"
+                class="pill-input"
+                maxlength="24"
+                autocomplete="off"
+                placeholder="Ex. : Léa, Yanis, Camille…"
+                oninput="clearNameError()"
+              >
+              <div id="name-error" class="field-error" role="status" aria-live="polite"></div>
+            </div>
+
+            <div id="returning-players-wrap" class="hidden">
+              <span class="label-text">Ou reprends avec un profil déjà enregistré :</span>
+              <div id="returning-players-list" class="quick-players"></div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Étape 2 · Choisis ton expédition</span>
+              <div class="mission-grid" role="group" aria-label="Choix de la mission">
+                <button type="button" class="mission-btn active" data-mode="grande" onclick="selectMission('grande')">
+                  <span class="mission-title">Grande Expédition</span>
+                  <span class="mission-meta">12 défis · Tous les thèmes</span>
+                </button>
+                <button type="button" class="mission-btn" data-mode="instruments" onclick="selectMission('instruments')">
+                  <span class="mission-title">Atelier du Navigateur</span>
+                  <span class="mission-meta">6 défis · Instruments &amp; inventions</span>
+                </button>
+                <button type="button" class="mission-btn" data-mode="explorateurs" onclick="selectMission('explorateurs')">
+                  <span class="mission-title">Cap sur les Explorateurs</span>
+                  <span class="mission-meta">6 défis · Carte &amp; voyages</span>
+                </button>
+                <button type="button" class="mission-btn" data-mode="chronologie" onclick="selectMission('chronologie')">
+                  <span class="mission-title">Chronologie &amp; Monde</span>
+                  <span class="mission-meta">5 défis · Dates &amp; conséquences</span>
+                </button>
+              </div>
+            </div>
+
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-md); margin-top:var(--space-xs);">
+              <button type="submit" class="btn btn-primary">
+                <i data-lucide="compass" width="20" height="20" aria-hidden="true"></i>
+                Larguer les amarres !
+              </button>
+              <span class="label-text" id="selected-mission-hint">12 questions · Score max : 1 475 pts</span>
+            </div>
+          </form>
+        </div>
+
+        <aside class="leaf leaf-mirror" aria-label="Règles de l'expédition">
+          <span class="label-text">Carnet de bord</span>
+          <h2 style="margin-top:var(--space-xs);">Comment gagner des points ?</h2>
+          <ul class="rules-list">
+            <li>
+              <span class="rule-badge">1</span>
+              <span><strong>+100 points</strong> pour chaque bonne réponse sur les explorateurs, les dates ou les instruments.</span>
+            </li>
+            <li>
+              <span class="rule-badge">2</span>
+              <span><strong>+25 points de bonus</strong> dès 2 bonnes réponses d’affilée (bonus de série).</span>
+            </li>
+            <li>
+              <span class="rule-badge">3</span>
+              <span>Observe bien la <strong>carte vectorielle</strong> et les <strong>schémas d’instruments</strong> : ils donnent de précieux indices !</span>
+            </li>
+            <li>
+              <span class="rule-badge">4</span>
+              <span>Débloque ton grade : <em>Mousse curieux</em>, <em>Pilote de caravelle</em>, <em>Grand Navigateur</em> ou <em>Amiral des Océans</em>.</span>
+            </li>
+          </ul>
+        </aside>
+      </section>
+
+      <!-- Phase 2: Active Question Gameplay -->
+      <section id="view-game" class="leaf leaf-cream hidden" aria-label="Défi en cours">
+        <div class="game-hud">
+          <div class="hud-stats">
+            <span class="chip" id="hud-player"></span>
+            <span class="chip chip-teal" id="hud-score">0 pts</span>
+            <span class="chip chip-sage" id="hud-streak">Série : 0</span>
+            <span class="chip chip-orange" id="hud-mission-label"></span>
+          </div>
+          <button type="button" class="btn btn-tertiary btn-compact" id="quit-game-btn" onclick="handleQuitGame(this)">
+            Quitter la partie
+          </button>
+        </div>
+
+        <div class="progress-wrap">
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="game-progress-bar">
+            <div class="progress-fill" id="game-progress-fill"></div>
+          </div>
+          <div class="progress-meta">
+            <span id="hud-step-text">Défi 1 sur 12</span>
+            <span id="hud-accuracy-text">0 bonne réponse</span>
+          </div>
+        </div>
+
+        <div class="question-stage">
+          <div class="visual-anchor">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:var(--space-sm);">
+              <span class="label-text" id="visual-anchor-kicker">Carte d’exploration</span>
+              <span class="chip chip-sage" id="visual-anchor-badge">Natural Earth</span>
+            </div>
+            <div id="map-visual-box" class="map-container">
+              <svg id="voyage-map-svg" viewBox="0 0 560 310" role="img" aria-label="Carte des routes maritimes des Grandes Découvertes"></svg>
+            </div>
+            <div id="instrument-visual-box" class="instrument-svg-wrap hidden"></div>
+            <div class="visual-caption">
+              <span id="visual-caption-text">Trajet historique reconstitué</span>
+              <span class="label-text" id="visual-caption-date"></span>
+            </div>
+          </div>
+
+          <div class="question-box">
+            <div>
+              <span class="chip" id="question-category-chip">Explorateurs</span>
+            </div>
+            <div class="question-prompt" id="question-text"></div>
+            <div class="options-list" id="options-container"></div>
+            <div id="feedback-box" class="feedback-banner hidden" role="status" aria-live="polite">
+              <div class="feedback-head">
+                <span id="feedback-verdict"></span>
+                <span id="feedback-points"></span>
+              </div>
+              <p id="feedback-explanation"></p>
+              <div class="feedback-actions">
+                <button type="button" class="btn btn-primary" id="next-question-btn" onclick="nextQuestion()">
+                  <span id="next-btn-label">Défi suivant</span>
+                  <i data-lucide="arrow-right" width="18" height="18" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Phase 3: End-of-Voyage Certificate -->
+      <section id="view-result" class="leaf hidden" aria-label="Résultat de l'expédition">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:var(--space-md);">
+          <div>
+            <span class="label-text">Expédition terminée</span>
+            <h2 id="result-headline" style="margin-top:var(--space-xs);">Bravo !</h2>
+            <p id="result-subline" style="margin-top:var(--space-xs); color:var(--on-surface-variant);"></p>
+          </div>
+          <span class="chip chip-orange" id="result-rank-chip">Grade</span>
+        </div>
+
+        <div class="result-grid">
+          <div class="metric-tile">
+            <span class="label-text">Score final</span>
+            <div class="metric-val" id="res-score">0 pts</div>
+            <span class="label-text" id="res-mission"></span>
+          </div>
+          <div class="metric-tile">
+            <span class="label-text">Précision</span>
+            <div class="metric-val" id="res-accuracy">0 %</div>
+            <span class="label-text" id="res-correct-count">0 / 0</span>
+          </div>
+          <div class="metric-tile">
+            <span class="label-text">Meilleure série</span>
+            <div class="metric-val" id="res-streak">0</div>
+            <span class="label-text">réponses consécutives</span>
+          </div>
+        </div>
+
+        <div id="result-save-notice" class="chip chip-sage" style="margin-bottom:var(--space-lg);">
+          <i data-lucide="check-circle" width="16" height="16" aria-hidden="true"></i>
+          Résultat enregistré dans le tableau des scores
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
+          <button type="button" class="btn btn-primary" onclick="replaySamePlayer()">
+            <i data-lucide="rotate-ccw" width="18" height="18" aria-hidden="true"></i>
+            Rejouer avec le même prénom
+          </button>
+          <button type="button" class="btn btn-secondary" onclick="backToLobby()">
+            <i data-lucide="user-plus" width="18" height="18" aria-hidden="true"></i>
+            Changer de joueur
+          </button>
+          <a href="#tableau-scores" class="btn btn-tertiary">
+            <i data-lucide="trophy" width="18" height="18" aria-hidden="true"></i>
+            Voir le classement
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tableau de bord des scores -->
+    <section id="tableau-scores" aria-label="Tableau de bord des scores">
+      <div class="section-head" style="margin-bottom:var(--space-lg);">
+        <div>
+          <span class="label-text">Suivi de la classe &amp; des joueurs</span>
+          <h2>Tableau de bord des scores</h2>
+        </div>
+        <span class="chip" id="scoreboard-total-badge">0 partie</span>
+      </div>
+
+      <!-- Empty state -->
+      <div id="scores-empty-state" class="empty-state">
+        <span class="chip chip-sage">Aucune partie enregistrée</span>
+        <h3>Le journal des navigateurs attend sa première expédition</h3>
+        <p style="color:var(--on-surface-variant);">
+          Dès qu’un joueur termine une mission, son score, sa précision, son grade et sa date apparaissent ici automatiquement et restent sauvegardés.
+        </p>
+        <a href="#zone-jeu" class="btn btn-primary" onclick="focusPlayerInput()">
+          <i data-lucide="compass" width="18" height="18" aria-hidden="true"></i>
+          Commencer la première partie
+        </a>
+      </div>
+
+      <!-- Populated Dashboard -->
+      <div id="scores-populated" class="hidden" style="display:grid; gap:var(--space-lg);">
+        <!-- 4 KPI Leaf Cards -->
+        <div class="kpi-row">
+          <div class="kpi-leaf">
+            <span class="label-text">Parties jouées</span>
+            <div class="kpi-value" id="kpi-games">0</div>
+            <span style="font-size:0.85rem; color:var(--on-surface-variant);">expéditions complétées</span>
+          </div>
+          <div class="kpi-leaf">
+            <span class="label-text">Record actuel</span>
+            <div class="kpi-value" id="kpi-best-score">0 pts</div>
+            <span style="font-size:0.85rem; color:var(--on-surface-variant);" id="kpi-best-player">—</span>
+          </div>
+          <div class="kpi-leaf">
+            <span class="label-text">Précision moyenne</span>
+            <div class="kpi-value" id="kpi-avg-accuracy">0 %</div>
+            <span style="font-size:0.85rem; color:var(--on-surface-variant);">sur l’ensemble des parties</span>
+          </div>
+          <div class="kpi-leaf">
+            <span class="label-text">Joueurs inscrits</span>
+            <div class="kpi-value" id="kpi-players-count">0</div>
+            <span style="font-size:0.85rem; color:var(--on-surface-variant);">navigateurs différents</span>
+          </div>
+        </div>
+
+        <div class="dashboard-split">
+          <!-- Left: SVG Bar Chart of Best Scores per Player -->
+          <div class="chart-panel">
+            <span class="label-text">Podium des navigateurs</span>
+            <h3 style="margin-top:var(--space-xs);">Meilleur score par joueur</h3>
+            <p style="font-size:0.85rem; color:var(--on-surface-variant); margin-top:var(--space-xs);">
+              Comparatif des records personnels (jusqu’aux 8 meilleurs joueurs).
+            </p>
+            <div class="chart-container" id="scores-chart-container">
+              <svg id="scores-bar-svg" viewBox="0 0 420 260" role="img" aria-label="Graphique des meilleurs scores par joueur"></svg>
+            </div>
+          </div>
+
+          <!-- Right: Filterable & Sortable Results Table -->
+          <div>
+            <div class="controls-row">
+              <div class="field-group">
+                <label for="filter-player" class="field-label">Filtrer par joueur</label>
+                <select id="filter-player" class="pill-select" onchange="renderScoreboard()">
+                  <option value="all">Tous les joueurs</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="filter-mode" class="field-label">Filtrer par mission</label>
+                <select id="filter-mode" class="pill-select" onchange="renderScoreboard()">
+                  <option value="all">Toutes les missions</option>
+                  <option value="grande">Grande Expédition</option>
+                  <option value="instruments">Atelier du Navigateur</option>
+                  <option value="explorateurs">Cap sur les Explorateurs</option>
+                  <option value="chronologie">Chronologie &amp; Monde</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="sort-scores" class="field-label">Trier par</label>
+                <select id="sort-scores" class="pill-select" onchange="renderScoreboard()">
+                  <option value="score-desc">Meilleur score</option>
+                  <option value="date-desc">Plus récents</option>
+                  <option value="accuracy-desc">Meilleure précision</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="toolbar-actions">
+              <span class="label-text" id="filtered-count-label">0 résultat affiché</span>
+              <div style="display:flex; flex-wrap:wrap; gap:var(--space-sm);">
+                <button type="button" class="btn btn-tertiary btn-compact" onclick="exportScoresCsv()">
+                  <i data-lucide="download" width="16" height="16" aria-hidden="true"></i>
+                  Exporter CSV
+                </button>
+                <button type="button" class="btn btn-tertiary btn-compact" id="clear-scores-btn" onclick="handleClearScores(this)">
+                  <i data-lucide="trash-2" width="16" height="16" aria-hidden="true"></i>
+                  Effacer les scores
+                </button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="score-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Joueur</th>
+                    <th>Mission</th>
+                    <th>Score</th>
+                    <th>Précision</th>
+                    <th>Grade</th>
+                    <th>Date</th>
+                  </tr>
+                </thead>
+                <tbody id="scores-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="sources-footer">
+      <strong>Sources historiques utilisées :</strong>
+      Carte mentale <em>Les grandes découvertes</em>, Portfolio <em>Les grandes découvertes</em>, et fiches d’exercices <em>La découverte de l’Amérique</em> &amp; <em>Les grandes découvertes</em>. Géométrie cartographique : Natural Earth (domaine public).
+    </footer>
+  </div>
+
+  <api-shim></api-shim>
+  <script>
+    const MISSION_LABELS = {
+      grande: `Grande Expédition`,
+      instruments: `Atelier du Navigateur`,
+      explorateurs: `Cap sur les Explorateurs`,
+      chronologie: `Chronologie & Monde`
+    };
+
+    const QUESTION_BANK = [
+      // --- INSTRUMENTS & INVENTIONS ---
+      {
+        id: `inst-boussole`,
+        category: `instruments`,
+        categoryLabel: `Instruments`,
+        visualType: `instrument`,
+        visualKey: `boussole`,
+        caption: `Instrument d’orientation magnétique`,
+        dateLabel: `1190 – 1232 (Occident)`,
+        prompt: `Grâce à son aiguille aimantée, cet instrument indique toujours le nord magnétique. Comment s’appelle-t-il ?`,
+        options: [
+          `La boussole (ou compas de marine)`,
+          `L’astrolabe`,
+          `Le portulan`,
+          `Le gouvernail d’étambot`
+        ],
+        answerIndex: 0,
+        explanation: `La boussole utilise une aiguille aimantée qui indique le nord magnétique. En navigation, on l’appelle aussi compas de marine : elle permet aux marins de suivre un cap précis.`
+      },
+      {
+        id: `inst-astrolabe`,
+        category: `instruments`,
+        categoryLabel: `Instruments`,
+        visualType: `instrument`,
+        visualKey: `astrolabe`,
+        caption: `Instrument composé de disques mobiles`,
+        dateLabel: `2e siècle av. J.-C.`,
+        prompt: `Inventé dès le 2e siècle avant J.-C. et doté d’un rapporteur sur disques mobiles, à quoi servait l’astrolabe en mer ?`,
+        options: [
+          `Mesurer la hauteur d’un astre pour s’orienter et connaître l’heure`,
+          `Imprimer des livres et des journaux de bord`,
+          `Repérer automatiquement les récifs sous l’eau`,
+          `Diriger la proue du bateau contre les vagues`
+        ],
+        answerIndex: 0,
+        explanation: `L’astrolabe permettait la navigation avant l’invention du sextant : son rapporteur servait à mesurer la hauteur d’un astre dans le ciel pour se repérer et connaître l’heure.`
+      },
+      {
+        id: `inst-portulan`,
+        category: `instruments`,
+        categoryLabel: `Inventions`,
+        visualType: `instrument`,
+        visualKey: `portulan`,
+        caption: `Carte nautique quadrillée sur parchemin`,
+        dateLabel: `1291 (Carte Pisane)`,
+        prompt: `Qu’est-ce qu’un portulan, dont le premier exemple connu est la « Carte Pisane » de 1291 ?`,
+        options: [
+          `Une carte nautique sur parchemin repérant côtes, îles et ports`,
+          `Un type de voile triangulaire inventé au Portugal`,
+          `Un coffre destiné à conserver les épices en mer`,
+          `Une longue-vue utilisée par les vigies`
+        ],
+        answerIndex: 0,
+        explanation: `Les portulans sont des cartes nautiques peintes sur parchemin. Quadrillés, ils permettent la navigation au compas en repérant les côtes, les îles, les ports et les durées de navigation.`
+      },
+      {
+        id: `inst-caravelle`,
+        category: `instruments`,
+        categoryLabel: `Navigation`,
+        visualType: `instrument`,
+        visualKey: `caravelle`,
+        caption: `Caravelle avec gouvernail d’étambot à l’arrière`,
+        dateLabel: `1430`,
+        prompt: `Apparue vers 1430, la caravelle possède un gouvernail d’étambot à l’arrière. À quoi sert ce gouvernail ?`,
+        options: [
+          `À diriger le navire lors des longues traversées océaniques`,
+          `À mesurer la profondeur de l’océan Atlantique`,
+          `À hisser les vivres et l’or à bord`,
+          `À calculer la distance parcourue en nœuds`
+        ],
+        answerIndex: 0,
+        explanation: `La caravelle est un bateau rapide et perfectionné. Son gouvernail d’étambot, fixé à l’arrière du navire, permet de le diriger efficacement sur les océans.`
+      },
+      {
+        id: `inst-gutenberg`,
+        category: `instruments`,
+        categoryLabel: `Inventions`,
+        visualType: `instrument`,
+        visualKey: `imprimerie`,
+        caption: `Lettres mobiles, encre et presse à bras`,
+        dateLabel: `1454`,
+        prompt: `En 1454, pourquoi l’Allemand Gutenberg met-il au point la première machine d’imprimerie à lettres mobiles ?`,
+        options: [
+          `Pour reproduire vite les livres alors qu’un moine mettait environ 3 ans pour copier la Bible`,
+          `Pour fabriquer des aiguilles aimantées plus solides`,
+          `Pour tracer directement les méridiens sur les globes`,
+          `Pour propulser les premiers navires à vapeur`
+        ],
+        answerIndex: 0,
+        explanation: `Un moine copiste mettait environ trois ans à recopier la Bible à la main. Gutenberg perfectionne les lettres mobiles, la presse à bras et l’encre, permettant la diffusion rapide des livres et récits.`
+      },
+      {
+        id: `inst-cantino`,
+        category: `instruments`,
+        categoryLabel: `Cartographie`,
+        visualType: `instrument`,
+        visualKey: `portulan`,
+        caption: `Première représentation cartographique du Nouveau Monde`,
+        dateLabel: `Début XVIe siècle`,
+        prompt: `Quel est le nom de la plus ancienne carte connue comprenant déjà le continent américain ?`,
+        options: [
+          `Le planisphère de Cantino`,
+          `La Carte Pisane`,
+          `Le Livre des Merveilles`,
+          `La carte de Pékin`
+        ],
+        answerIndex: 0,
+        explanation: `Le planisphère de Cantino est la plus ancienne carte connue sur laquelle apparaît l’Amérique (tandis que la Carte Pisane de 1291 est le premier portulan européen).`
+      },
+
+      // --- EXPLORATEURS & ROUTES ---
+      {
+        id: `exp-marcopolo`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `marcopolo`,
+        caption: `Venise → Perse → Empire Mongol (Pékin)`,
+        dateLabel: `1275 – 1298`,
+        prompt: `Quel voyageur arrive à la capitale de l’Empire Mongol (Pékin) en 1275 et relate ses 25 ans de voyage dans « Le Livre des Merveilles » (1298) ?`,
+        options: [
+          `Marco Polo`,
+          `Christophe Colomb`,
+          `Jacques Cartier`,
+          `Amerigo Vespucci`
+        ],
+        answerIndex: 0,
+        explanation: `Marco Polo part jusqu’en Chine avec son père et son oncle, traverse la Perse et atteint Pékin en 1275. Son livre publié en 1298 fait rêver les Européens d’Asie.`
+      },
+      {
+        id: `exp-colomb-projet`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `colomb`,
+        caption: `Espagne → Océan Atlantique → Caraïbes`,
+        dateLabel: `3 août 1492`,
+        prompt: `Le 3 août 1492, Christophe Colomb part vers l’ouest avec la Pinta, la Niña et la Santa Maria. Quel était son projet ?`,
+        options: [
+          `Rejoindre les Indes par l’ouest en étant persuadé que la Terre est ronde`,
+          `Contourner l’Afrique par le Cap de Bonne-Espérance`,
+          `Trouver la Nouvelle-Zélande et l’Australie`,
+          `Remonter un fleuve jusqu’à Québec`
+        ],
+        answerIndex: 0,
+        explanation: `Persuadé que la Terre est ronde, Christophe Colomb pense atteindre les Indes par l’ouest. Il débarque aux Caraïbes et appelle les habitants « les Indiens », croyant être arrivé en Inde.`
+      },
+      {
+        id: `exp-vasco`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `vasco`,
+        caption: `Portugal → Cap de Bonne-Espérance → Indes`,
+        dateLabel: `1497 (Vice-roi 1524)`,
+        prompt: `En 1497, quel navigateur ouvre la route maritime vers les Indes en contournant l’Afrique par le Cap de Bonne-Espérance et l’océan Indien ?`,
+        options: [
+          `Vasco de Gama`,
+          `Fernand de Magellan`,
+          `Jacques Cartier`,
+          `James Cook`
+        ],
+        answerIndex: 0,
+        explanation: `Avant et face au projet de Colomb, la route vers les Indes passait vers l’est par le Cap de Bonne-Espérance et l’océan Indien : Vasco de Gama réussit cette expédition en 1497 et devient vice-roi des Indes en 1524.`
+      },
+      {
+        id: `exp-vespucci`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `vespucci`,
+        caption: `Europe → Côte du Brésil`,
+        dateLabel: `1501`,
+        prompt: `Qui accoste au Brésil en 1501, comprend qu’il s’agit d’un continent différent de l’Asie et laisse son prénom au « Nouveau Monde » (America) ?`,
+        options: [
+          `Amerigo Vespucci`,
+          `Christophe Colomb`,
+          `Marco Polo`,
+          `Vasco de Gama`
+        ],
+        answerIndex: 0,
+        explanation: `Le navigateur florentin Amerigo Vespucci accoste au Brésil en 1501 et comprend que le territoire découvert par Colomb n’est pas l’Asie mais un autre continent. Son prénom a donné « America ».`
+      },
+      {
+        id: `exp-magellan`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `magellan`,
+        caption: `Espagne → Détroit de Magellan → Philippines`,
+        dateLabel: `1519 – 1521`,
+        prompt: `Parti d’Espagne en 1519, quel exploit accomplit l’expédition de Fernand de Magellan entre 1519 et 1521 ?`,
+        options: [
+          `Découvrir un passage entre Atlantique et Pacifique et boucler le premier tour du monde`,
+          `Naviguer jusqu’à Québec dès 1519`,
+          `Découvrir l’Antarctique et la Nouvelle-Calédonie`,
+          `Relier Venise à l’Empire Mongol à pied`
+        ],
+        answerIndex: 0,
+        explanation: `Magellan découvre le détroit reliant l’Atlantique et le Pacifique. Il meurt aux Philippines en avril 1521, mais son équipage termine le premier tour du monde en rapportant clous de girofle et noix de muscade.`
+      },
+      {
+        id: `exp-cartier`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `cartier`,
+        caption: `France → Fleuve Saint-Laurent → Québec`,
+        dateLabel: `1534 (1er voyage)`,
+        prompt: `Lors de son premier voyage en 1534 puis de son deuxième voyage en remontant un grand fleuve, où arrive Jacques Cartier ?`,
+        options: [
+          `À Québec`,
+          `Aux îles Hawaï`,
+          `Au Cap de Bonne-Espérance`,
+          `Aux îles Philippines`
+        ],
+        answerIndex: 0,
+        explanation: `Jacques Cartier effectue son premier voyage en 1534, puis lors de son deuxième voyage, il navigue sur le fleuve et arrive à Québec.`
+      },
+      {
+        id: `exp-cook`,
+        category: `explorateurs`,
+        categoryLabel: `Explorateurs`,
+        visualType: `map`,
+        routeKey: `cook`,
+        caption: `Angleterre → Australie, Nouvelle-Zélande & Hawaï`,
+        dateLabel: `1768 – 1779`,
+        prompt: `Entre 1768 et 1779, quelles terres le capitaine James Cook explore-t-il au cours de ses trois grands voyages dans le Pacifique ?`,
+        options: [
+          `La Nouvelle-Zélande, la côte est de l’Australie, la Nouvelle-Calédonie et Hawaï`,
+          `Les Caraïbes, Cuba et le Brésil`,
+          `L’Arménie, la Géorgie et la Perse`,
+          `Uniquement les côtes de l’Espagne`
+        ],
+        answerIndex: 0,
+        explanation: `James Cook découvre la Nouvelle-Zélande et la côte est de l’Australie (1er voyage, 1768–1771), explore l’océan Antarctique et découvre la Nouvelle-Calédonie (2e voyage, 1772–1775) puis les îles Sandwich/Hawaï (3e voyage).`
+      },
+
+      // --- CHRONOLOGIE, VRAI/FAUX & CONSÉQUENCES ---
+      {
+        id: `chr-premier-amerique`,
+        category: `chronologie`,
+        categoryLabel: `Vrai ou Faux`,
+        visualType: `map`,
+        routeKey: `colomb`,
+        caption: `Peuples autochtones & voyages antérieurs`,
+        dateLabel: `Avant 1492`,
+        prompt: `Vrai ou Faux : Christophe Colomb est le tout premier être humain à avoir atteint le continent américain.`,
+        options: [
+          `Faux : des Amérindiens y vivaient déjà, et les Vikings ou Austronésiens y étaient venus avant lui`,
+          `Vrai : le continent était totalement inhabité avant octobre 1492`
+        ],
+        answerIndex: 0,
+        explanation: `Cette affirmation est fausse : le continent n’était pas encore connu en Europe, mais il était peuplé par les Amérindiens, et d’autres navigateurs comme les Vikings ou les Austronésiens y étaient déjà arrivés.`
+      },
+      {
+        id: `chr-aout1492`,
+        category: `chronologie`,
+        categoryLabel: `Chronologie`,
+        visualType: `map`,
+        routeKey: `colomb`,
+        caption: `Chronologie de Christophe Colomb (1451 – 1506)`,
+        dateLabel: `Août 1492`,
+        prompt: `Que représente exactement la date d’août 1492 dans la vie de Christophe Colomb ?`,
+        options: [
+          `Le départ de son premier voyage depuis l’Espagne (3 août 1492)`,
+          `Son année de naissance`,
+          `Son quatrième et dernier voyage`,
+          `La fin du premier tour du monde`
+        ],
+        answerIndex: 0,
+        explanation: `Août 1492 correspond au départ du 1er voyage (1492–1493). Né en 1451 et marié en 1479, Colomb effectue quatre voyages (jusqu’en 1504) avant sa mort en 1506.`
+      },
+      {
+        id: `chr-ordre`,
+        category: `chronologie`,
+        categoryLabel: `Chronologie`,
+        visualType: `map`,
+        routeKey: `all`,
+        caption: `Repères clés des Grandes Découvertes`,
+        dateLabel: `1275 – 1521`,
+        prompt: `Lequel de ces événements historiques s’est déroulé en PREMIER sur la ligne du temps ?`,
+        options: [
+          `L’arrivée de Marco Polo à la capitale de l’Empire Mongol (1275)`,
+          `L’apparition de la caravelle (1430)`,
+          `L’imprimerie de Gutenberg (1454)`,
+          `Le tour du monde de Magellan (1519 – 1521)`
+        ],
+        answerIndex: 0,
+        explanation: `Dans l’ordre chronologique : Marco Polo arrive à Pékin en 1275 (Carte Pisane en 1291), la caravelle apparaît en 1430, Gutenberg perfectionne l’imprimerie en 1454 et Magellan part en 1519.`
+      },
+      {
+        id: `chr-aliments`,
+        category: `chronologie`,
+        categoryLabel: `Conséquences`,
+        visualType: `map`,
+        routeKey: `colomb`,
+        caption: `Échanges de ressources entre continents`,
+        dateLabel: `XVIe siècle`,
+        prompt: `Quels aliments venus du continent américain ont été rapportés en Europe après les Grandes Découvertes ?`,
+        options: [
+          `La pomme de terre, la tomate, les haricots, le cacao et la vanille`,
+          `Uniquement les clous de girofle et la noix de muscade`,
+          `Uniquement la soie et le parchemin`,
+          `Le blé, l’orge et l’huile d’olive`
+        ],
+        answerIndex: 0,
+        explanation: `Les caravelles rapportent d’Amérique de nombreux aliments (pomme de terre, tomate, haricots, cacao, vanille, tabac) et de l’or, tandis que l’équipage de Magellan rapporte d’Asie clous de girofle et noix de muscade.`
+      },
+      {
+        id: `chr-mondialisation`,
+        category: `chronologie`,
+        categoryLabel: `Mondialisation`,
+        visualType: `map`,
+        routeKey: `all`,
+        caption: `Fin du Moyen Âge · Début des Temps modernes`,
+        dateLabel: `XVe – XVIe siècles`,
+        prompt: `Pourquoi dit-on que les Grandes Découvertes marquent le début des Temps modernes et de la mondialisation ?`,
+        options: [
+          `Parce que le commerce traverse désormais les océans entre continents avec de nouvelles terres et ressources`,
+          `Parce que toutes les guerres en Europe se sont arrêtées`,
+          `Parce que l’on n’utilisait plus de cartes nautiques`,
+          `Parce que personne n’a jamais exploité les mines d’or`
+        ],
+        answerIndex: 0,
+        explanation: `Grâce aux nouvelles terres et ressources, le commerce traverse désormais les océans. L’Espagne, le Portugal, la France et l’Angleterre s’enrichissent, mais la colonisation entraîne aussi l’exploitation et l’esclavage des Amérindiens et d’esclaves africains.`
+      }
+    ];
+
+    const REVISION_CARDS = [
+      { type: `explorateurs`, name: `Marco Polo`, date: `1275 – 1298`, summary: `Traverse la Perse jusqu’à Pékin (capitale de l’Empire Mongol). Raconte ses 25 ans de voyage dans « Le Livre des Merveilles » (1298).` },
+      { type: `explorateurs`, name: `Christophe Colomb`, date: `1492 – 1504`, summary: `Part le 3 août 1492 vers l’ouest pour rejoindre les Indes. Débarque aux Caraïbes et appelle les habitants « les Indiens ». Effectue 4 voyages.` },
+      { type: `explorateurs`, name: `Vasco de Gama`, date: `1497`, summary: `Ouvre la route maritime des Indes vers l’est en contournant le Cap de Bonne-Espérance et en traversant l’océan Indien. Vice-roi des Indes en 1524.` },
+      { type: `explorateurs`, name: `Amerigo Vespucci`, date: `1501`, summary: `Accoste au Brésil et comprend que ce territoire est un nouveau continent distinct de l’Asie. Son prénom donne « America ».` },
+      { type: `explorateurs`, name: `Fernand de Magellan`, date: `1519 – 1521`, summary: `Découvre le détroit entre l’Atlantique et le Pacifique. Meurt aux Philippines (1521) ; son équipage boucle le premier tour du monde.` },
+      { type: `explorateurs`, name: `Jacques Cartier`, date: `1534`, summary: `Part en expédition vers l’Amérique du Nord (1er voyage en 1534) et remonte un grand fleuve jusqu’à Québec lors de son 2e voyage.` },
+      { type: `explorateurs`, name: `James Cook`, date: `1768 – 1779`, summary: `Explore le Pacifique : Nouvelle-Zélande et côte est de l’Australie (1er voyage), Nouvelle-Calédonie (2e) et Hawaï (3e).` },
+      { type: `instruments`, name: `L’astrolabe`, date: `2e siècle av. J.-C.`, summary: `Instrument à disques mobiles muni d’un rapporteur pour mesurer la hauteur des astres, s’orienter et connaître l’heure.` },
+      { type: `instruments`, name: `La boussole`, date: `1190 / 1232`, summary: `Aiguille aimantée indiquant le nord magnétique. Appelée compas en navigation, elle permet de suivre un cap précis.` },
+      { type: `instruments`, name: `Le portulan`, date: `1291`, summary: `Carte nautique quadrillée peinte sur parchemin pour naviguer au compas et repérer côtes, îles et ports. Premier modèle : la Carte Pisane.` },
+      { type: `instruments`, name: `La caravelle`, date: `1430`, summary: `Navire rapide et perfectionné muni d’un gouvernail d’étambot à l’arrière pour réaliser de longues traversées océaniques.` },
+      { type: `instruments`, name: `L’imprimerie de Gutenberg`, date: `1454`, summary: `Lettres mobiles, presse à bras et encre d’impression pour multiplier rapidement les livres et récits d’exploration.` }
+    ];
+
+    const ROUTE_DATA = {
+      marcopolo: {
+        name: `Marco Polo (1275–1298)`,
+        coords: [[12.3, 45.4], [51.4, 35.7], [66.9, 39.6], [116.4, 39.9]],
+        labels: [
+          { name: `Venise`, coord: [12.3, 45.4], kind: `start` },
+          { name: `Pékin`, coord: [116.4, 39.9], kind: `end` }
+        ],
+        center: [64, 38],
+        scale: 195
+      },
+      colomb: {
+        name: `Christophe Colomb (1492)`,
+        coords: [[-6.9, 37.2], [-16.2, 28.4], [-74.5, 24.0]],
+        labels: [
+          { name: `Espagne`, coord: [-6.9, 37.2], kind: `start` },
+          { name: `Caraïbes`, coord: [-74.5, 24.0], kind: `end` }
+        ],
+        center: [-38, 28],
+        scale: 210
+      },
+      vasco: {
+        name: `Vasco de Gama (1497)`,
+        coords: [[-9.1, 38.7], [-17.4, 14.7], [18.4, -33.9], [40.7, -15.0], [75.8, 11.2]],
+        labels: [
+          { name: `Lisbonne`, coord: [-9.1, 38.7], kind: `start` },
+          { name: `Cap de B.-Esp.`, coord: [18.4, -33.9], kind: `mid` },
+          { name: `Calicut (Indes)`, coord: [75.8, 11.2], kind: `end` }
+        ],
+        center: [32, 0],
+        scale: 155
+      },
+      vespucci: {
+        name: `Amerigo Vespucci (1501)`,
+        coords: [[-9.1, 38.7], [-23.5, 16.0], [-38.5, -13.0]],
+        labels: [
+          { name: `Europe`, coord: [-9.1, 38.7], kind: `start` },
+          { name: `Brésil`, coord: [-38.5, -13.0], kind: `end` }
+        ],
+        center: [-24, 10],
+        scale: 185
+      },
+      magellan: {
+        name: `Fernand de Magellan (1519–1521)`,
+        coords: [[-6.0, 36.8], [-43.2, -22.9], [-70.9, -53.2], [-140.0, -15.0], [124.1, 10.3]],
+        labels: [
+          { name: `Espagne`, coord: [-6.0, 36.8], kind: `start` },
+          { name: `Détroit`, coord: [-70.9, -53.2], kind: `mid` },
+          { name: `Philippines`, coord: [124.1, 10.3], kind: `end` }
+        ],
+        center: [0, -10],
+        scale: 98
+      },
+      cartier: {
+        name: `Jacques Cartier (1534)`,
+        coords: [[-2.0, 48.6], [-56.0, 49.0], [-71.2, 46.8]],
+        labels: [
+          { name: `France`, coord: [-2.0, 48.6], kind: `start` },
+          { name: `Québec`, coord: [-71.2, 46.8], kind: `end` }
+        ],
+        center: [-36, 46],
+        scale: 230
+      },
+      cook: {
+        name: `James Cook (1768–1779)`,
+        coords: [[-4.1, 50.3], [-43.2, -22.9], [-149.5, -17.5], [174.7, -36.8], [151.2, -33.8], [-155.5, 19.7]],
+        labels: [
+          { name: `Angleterre`, coord: [-4.1, 50.3], kind: `start` },
+          { name: `Australie`, coord: [151.2, -33.8], kind: `end` },
+          { name: `Hawaï`, coord: [-155.5, 19.7], kind: `mid` }
+        ],
+        center: [15, -10],
+        scale: 96
+      },
+      all: {
+        name: `Routes des Grandes Découvertes`,
+        coords: [[-6.9, 37.2], [-74.5, 24.0]],
+        labels: [
+          { name: `Europe`, coord: [-6.9, 37.2], kind: `start` },
+          { name: `Amériques`, coord: [-74.5, 24.0], kind: `end` },
+          { name: `Indes`, coord: [75.8, 11.2], kind: `end` },
+          { name: `Chine`, coord: [116.4, 39.9], kind: `end` }
+        ],
+        center: [12, 16],
+        scale: 96
+      }
+    };
+
+    const appState = {
+      scores: [],
+      lastPlayer: ``,
+      selectedMode: `grande`,
+      worldGeo: null,
+      game: {
+        active: false,
+        playerName: ``,
+        mode: `grande`,
+        questions: [],
+        index: 0,
+        score: 0,
+        streak: 0,
+        bestStreak: 0,
+        correctCount: 0,
+        answered: false
+      }
+    };
+
+    function shuffleArray(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    }
+
+    function computeRank(accuracyPct) {
+      if (accuracyPct >= 90) return `Amiral des Océans`;
+      if (accuracyPct >= 70) return `Grand Navigateur`;
+      if (accuracyPct >= 50) return `Pilote de caravelle`;
+      return `Mousse curieux`;
+    }
+
+    function formatDateFr(isoString) {
+      try {
+        const d = new Date(isoString);
+        return d.toLocaleDateString(`fr-FR`, { day: `2-digit`, month: `2-digit`, year: `2-digit` });
+      } catch (e) {
+        return `—`;
+      }
+    }
+
+    async function saveAppState() {
+      if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === `function`) {
+        try {
+          await window.notebookAppApi.setAppState({
+            scores: appState.scores,
+            lastPlayer: appState.lastPlayer
+          });
+        } catch (e) {
+          // Safe fallback if host blocks storage momentarily
+        }
+      }
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === `function`) {
+        window.lucide.createIcons();
+      }
+    }
+
+    function selectMission(mode) {
+      appState.selectedMode = mode;
+      const buttons = document.querySelectorAll(`.mission-btn`);
+      buttons.forEach(btn => {
+        if (btn.dataset.mode === mode) {
+          btn.classList.add(`active`);
+        } else {
+          btn.classList.remove(`active`);
+        }
+      });
+      const hint = document.getElementById(`selected-mission-hint`);
+      if (hint) {
+        if (mode === `grande`) hint.textContent = `12 questions · Score max : 1 475 pts`;
+        else if (mode === `instruments`) hint.textContent = `6 questions · Score max : 725 pts`;
+        else if (mode === `explorateurs`) hint.textContent = `6 questions · Score max : 725 pts`;
+        else hint.textContent = `5 questions · Score max : 600 pts`;
+      }
+    }
+
+    function clearNameError() {
+      const input = document.getElementById(`player-name-input`);
+      const err = document.getElementById(`name-error`);
+      if (input) input.classList.remove(`input-error`);
+      if (err) err.textContent = ``;
+    }
+
+    function pickReturningPlayer(name) {
+      const input = document.getElementById(`player-name-input`);
+      if (input) {
+        input.value = name;
+        clearNameError();
+        input.focus();
+      }
+    }
+
+    function renderReturningPlayers() {
+      const wrap = document.getElementById(`returning-players-wrap`);
+      const list = document.getElementById(`returning-players-list`);
+      if (!wrap || !list) return;
+      const seen = [];
+      appState.scores.forEach(entry => {
+        if (entry && entry.player && !seen.includes(entry.player)) {
+          seen.push(entry.player);
+        }
+      });
+      if (seen.length === 0) {
+        wrap.classList.add(`hidden`);
+        list.innerHTML = ``;
+        return;
+      }
+      wrap.classList.remove(`hidden`);
+      list.innerHTML = ``;
+      seen.slice(0, 6).forEach(name => {
+        const btn = document.createElement(`button`);
+        btn.type = `button`;
+        btn.className = `player-pill-btn`;
+        btn.textContent = name;
+        btn.onclick = function () { pickReturningPlayer(name); };
+        list.appendChild(btn);
+      });
+    }
+
+    function buildQuestionDeck(mode) {
+      if (mode === `grande`) {
+        const inst = shuffleArray(QUESTION_BANK.filter(q => q.category === `instruments`)).slice(0, 4);
+        const exp = shuffleArray(QUESTION_BANK.filter(q => q.category === `explorateurs`)).slice(0, 5);
+        const chr = shuffleArray(QUESTION_BANK.filter(q => q.category === `chronologie`)).slice(0, 3);
+        return shuffleArray([].concat(inst, exp, chr));
+      }
+      if (mode === `instruments`) {
+        return shuffleArray(QUESTION_BANK.filter(q => q.category === `instruments`)).slice(0, 6);
+      }
+      if (mode === `explorateurs`) {
+        return shuffleArray(QUESTION_BANK.filter(q => q.category === `explorateurs`)).slice(0, 6);
+      }
+      return shuffleArray(QUESTION_BANK.filter(q => q.category === `chronologie`)).slice(0, 5);
+    }
+
+    function handleStartSubmit(event) {
+      if (event) event.preventDefault();
+      const input = document.getElementById(`player-name-input`);
+      const err = document.getElementById(`name-error`);
+      if (!input) return;
+      const rawName = input.value.trim();
+      if (rawName.length < 2) {
+        input.classList.add(`input-error`);
+        if (err) err.textContent = `Entre un prénom d’au moins 2 lettres avant de partir en mer.`;
+        input.focus();
+        return;
+      }
+      startExpedition(rawName, appState.selectedMode);
+    }
+
+    function startExpedition(playerName, mode) {
+      appState.lastPlayer = playerName;
+      appState.game = {
+        active: true,
+        playerName: playerName,
+        mode: mode,
+        questions: buildQuestionDeck(mode),
+        index: 0,
+        score: 0,
+        streak: 0,
+        bestStreak: 0,
+        correctCount: 0,
+        answered: false
+      };
+
+      const activeChip = document.getElementById(`active-player-chip`);
+      if (activeChip) {
+        activeChip.textContent = `En mer : ${playerName}`;
+        activeChip.classList.remove(`hidden`);
+      }
+
+      const lobby = document.getElementById(`view-lobby`);
+      const result = document.getElementById(`view-result`);
+      const gameView = document.getElementById(`view-game`);
+      if (lobby) lobby.classList.add(`hidden`);
+      if (result) result.classList.add(`hidden`);
+      if (gameView) gameView.classList.remove(`hidden`);
+
+      const quitBtn = document.getElementById(`quit-game-btn`);
+      if (quitBtn) {
+        quitBtn.dataset.armed = `false`;
+        quitBtn.textContent = `Quitter la partie`;
+      }
+
+      renderQuestion();
+      saveAppState();
+    }
+
+    function handleQuitGame(btn) {
+      if (!btn) return;
+      if (btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        btn.textContent = `Cliquer encore pour quitter`;
+        return;
+      }
+      btn.dataset.armed = `false`;
+      btn.textContent = `Quitter la partie`;
+      backToLobby();
+    }
+
+    function backToLobby() {
+      appState.game.active = false;
+      const lobby = document.getElementById(`view-lobby`);
+      const result = document.getElementById(`view-result`);
+      const gameView = document.getElementById(`view-game`);
+      if (gameView) gameView.classList.add(`hidden`);
+      if (result) result.classList.add(`hidden`);
+      if (lobby) lobby.classList.remove(`hidden`);
+      const input = document.getElementById(`player-name-input`);
+      if (input && appState.lastPlayer) {
+        input.value = appState.lastPlayer;
+      }
+      renderReturningPlayers();
+    }
+
+    function replaySamePlayer() {
+      const name = appState.game.playerName || appState.lastPlayer;
+      if (!name) {
+        backToLobby();
+        return;
+      }
+      startExpedition(name, appState.selectedMode);
+    }
+
+    function focusPlayerInput() {
+      backToLobby();
+      const input = document.getElementById(`player-name-input`);
+      if (input) input.focus();
+    }
+
+    function renderQuestion() {
+      const g = appState.game;
+      const q = g.questions[g.index];
+      if (!q) return;
+      g.answered = false;
+
+      const hudPlayer = document.getElementById(`hud-player`);
+      const hudScore = document.getElementById(`hud-score`);
+      const hudStreak = document.getElementById(`hud-streak`);
+      const hudMission = document.getElementById(`hud-mission-label`);
+      const stepText = document.getElementById(`hud-step-text`);
+      const accText = document.getElementById(`hud-accuracy-text`);
+      const progBar = document.getElementById(`game-progress-bar`);
+      const progFill = document.getElementById(`game-progress-fill`);
+
+      if (hudPlayer) hudPlayer.textContent = `Capitaine : ${g.playerName}`;
+      if (hudScore) hudScore.textContent = `${g.score} pts`;
+      if (hudStreak) hudStreak.textContent = `Série : ${g.streak}`;
+      if (hudMission) hudMission.textContent = MISSION_LABELS[g.mode] || `Expédition`;
+      if (stepText) stepText.textContent = `Défi ${g.index + 1} sur ${g.questions.length}`;
+      if (accText) {
+        accText.textContent = g.correctCount <= 1
+          ? `${g.correctCount} bonne réponse`
+          : `${g.correctCount} bonnes réponses`;
+      }
+
+      const pct = Math.round((g.index / g.questions.length) * 100);
+      if (progBar) progBar.setAttribute(`aria-valuenow`, String(pct));
+      if (progFill) progFill.style.width = `${pct}%`;
+
+      const catChip = document.getElementById(`question-category-chip`);
+      const qText = document.getElementById(`question-text`);
+      const optionsBox = document.getElementById(`options-container`);
+      const feedbackBox = document.getElementById(`feedback-box`);
+
+      if (catChip) catChip.textContent = q.categoryLabel;
+      if (qText) qText.textContent = q.prompt;
+      if (feedbackBox) feedbackBox.classList.add(`hidden`);
+
+      // Prepare shuffled options while tracking correct option text
+      const correctText = q.options[q.answerIndex];
+      const shuffledOpts = shuffleArray(q.options);
+      q._currentOrder = shuffledOpts;
+      q._currentCorrectIndex = shuffledOpts.indexOf(correctText);
+
+      if (optionsBox) {
+        optionsBox.innerHTML = ``;
+        const letters = [`A`, `B`, `C`, `D`];
+        shuffledOpts.forEach((optText, idx) => {
+          const btn = document.createElement(`button`);
+          btn.type = `button`;
+          btn.className = `option-btn`;
+          btn.onclick = function () { submitAnswer(idx); };
+
+          const keySpan = document.createElement(`span`);
+          keySpan.className = `option-key`;
+          keySpan.textContent = letters[idx] || String(idx + 1);
+
+          const txtSpan = document.createElement(`span`);
+          txtSpan.textContent = optText;
+
+          btn.appendChild(keySpan);
+          btn.appendChild(txtSpan);
+          optionsBox.appendChild(btn);
+        });
+      }
+
+      renderVisualAnchor(q);
+    }
+
+    function renderVisualAnchor(q) {
+      const mapBox = document.getElementById(`map-visual-box`);
+      const instBox = document.getElementById(`instrument-visual-box`);
+      const kicker = document.getElementById(`visual-anchor-kicker`);
+      const badge = document.getElementById(`visual-anchor-badge`);
+      const cap = document.getElementById(`visual-caption-text`);
+      const capDate = document.getElementById(`visual-caption-date`);
+
+      if (cap) cap.textContent = q.caption;
+      if (capDate) capDate.textContent = q.dateLabel;
+
+      if (q.visualType === `instrument`) {
+        if (mapBox) mapBox.classList.add(`hidden`);
+        if (instBox) {
+          instBox.classList.remove(`hidden`);
+          instBox.innerHTML = getInstrumentSvg(q.visualKey);
+        }
+        if (kicker) kicker.textContent = `Schéma d’atelier`;
+        if (badge) badge.textContent = `Invention`;
+      } else {
+        if (instBox) instBox.classList.add(`hidden`);
+        if (mapBox) mapBox.classList.remove(`hidden`);
+        if (kicker) kicker.textContent = `Carte des expéditions`;
+        if (badge) badge.textContent = `Natural Earth`;
+        renderVoyageMap(q.routeKey || `all`);
+      }
+    }
+
+    function getInstrumentSvg(key) {
+      if (key === `boussole`) {
+        return `
+          <svg viewBox="0 0 320 240" role="img" aria-label="Schéma de boussole avec aiguille aimantée indiquant le nord">
+            <circle cx="160" cy="120" r="88" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="3"/>
+            <circle cx="160" cy="120" r="74" fill="var(--mustard-soft)" stroke="var(--outline-variant)" stroke-width="2"/>
+            <text x="160" y="62" text-anchor="middle" font-family="Lexend" font-size="14" font-weight="700" fill="var(--secondary)">N</text>
+            <text x="160" y="188" text-anchor="middle" font-family="Lexend" font-size="13" font-weight="600" fill="var(--on-surface-variant)">S</text>
+            <text x="224" y="125" text-anchor="middle" font-family="Lexend" font-size="13" font-weight="600" fill="var(--on-surface-variant)">E</text>
+            <text x="96" y="125" text-anchor="middle" font-family="Lexend" font-size="13" font-weight="600" fill="var(--on-surface-variant)">O</text>
+            <polygon points="160,68 172,120 160,120" fill="var(--secondary)"/>
+            <polygon points="160,68 148,120 160,120" fill="var(--data-2)"/>
+            <polygon points="160,172 172,120 148,120" fill="var(--primary)"/>
+            <circle cx="160" cy="120" r="7" fill="var(--on-surface)"/>
+          </svg>
+        `;
+      }
+      if (key === `astrolabe`) {
+        return `
+          <svg viewBox="0 0 320 240" role="img" aria-label="Schéma d'astrolabe composé de disques mobiles et d'un rapporteur">
+            <circle cx="160" cy="34" r="10" fill="none" stroke="var(--outline)" stroke-width="3"/>
+            <circle cx="160" cy="126" r="82" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="3"/>
+            <circle cx="160" cy="126" r="68" fill="var(--sage-soft)" stroke="var(--primary)" stroke-width="2"/>
+            <circle cx="160" cy="112" r="42" fill="none" stroke="var(--outline)" stroke-width="1.5" stroke-dasharray="4 3"/>
+            <line x1="92" y1="126" x2="228" y2="126" stroke="var(--outline-variant)" stroke-width="1.5"/>
+            <line x1="160" y1="58" x2="160" y2="194" stroke="var(--outline-variant)" stroke-width="1.5"/>
+            <line x1="104" y1="166" x2="216" y2="86" stroke="var(--secondary)" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="160" cy="126" r="8" fill="var(--tertiary)" stroke="var(--outline)" stroke-width="2"/>
+            <circle cx="240" cy="54" r="14" fill="var(--tertiary)" stroke="var(--outline)" stroke-width="2"/>
+            <text x="240" y="90" text-anchor="middle" font-family="Lexend" font-size="11" font-weight="600" fill="var(--on-surface)">Astre visé</text>
+          </svg>
+        `;
+      }
+      if (key === `portulan`) {
+        return `
+          <svg viewBox="0 0 320 240" role="img" aria-label="Schéma d'un portulan quadrillé avec roses des vents et côtes">
+            <rect x="34" y="28" width="252" height="184" rx="14" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="3"/>
+            <line x1="60" y1="120" x2="260" y2="120" stroke="var(--outline-variant)" stroke-width="1.2"/>
+            <line x1="160" y1="44" x2="160" y2="196" stroke="var(--outline-variant)" stroke-width="1.2"/>
+            <line x1="80" y1="54" x2="240" y2="186" stroke="var(--outline-variant)" stroke-width="1.2"/>
+            <line x1="240" y1="54" x2="80" y2="186" stroke="var(--outline-variant)" stroke-width="1.2"/>
+            <path d="M48,74 C76,66 92,98 122,90 C144,84 156,118 182,110 C208,104 228,136 266,128 L266,196 L48,196 Z" fill="var(--primary-container)" stroke="var(--primary)" stroke-width="2.5"/>
+            <circle cx="160" cy="120" r="16" fill="var(--tertiary)" stroke="var(--outline)" stroke-width="2"/>
+            <circle cx="98" cy="84" r="4" fill="var(--secondary)"/>
+            <circle cx="192" cy="112" r="4" fill="var(--secondary)"/>
+            <text x="98" y="72" text-anchor="middle" font-family="Lexend" font-size="11" font-weight="600" fill="var(--on-surface)">Port</text>
+            <text x="192" y="99" text-anchor="middle" font-family="Lexend" font-size="11" font-weight="600" fill="var(--on-surface)">Côte &amp; île</text>
+          </svg>
+        `;
+      }
+      if (key === `caravelle`) {
+        return `
+          <svg viewBox="0 0 320 240" role="img" aria-label="Schéma d'une caravelle avec son gouvernail d'étambot à l'arrière">
+            <path d="M24,186 Q80,174 160,186 T296,186 L296,216 L24,216 Z" fill="var(--primary-container)"/>
+            <path d="M74,148 L244,148 L222,188 L98,188 Z" fill="var(--data-4)" stroke="var(--outline)" stroke-width="2.5"/>
+            <line x1="140" y1="148" x2="140" y2="46" stroke="var(--outline)" stroke-width="3"/>
+            <line x1="198" y1="148" x2="198" y2="64" stroke="var(--outline)" stroke-width="3"/>
+            <path d="M140,52 Q102,94 140,136 Z" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="2"/>
+            <path d="M198,68 Q166,104 198,136 Z" fill="var(--mustard-wash)" stroke="var(--outline)" stroke-width="2"/>
+            <path d="M226,154 L244,154 L248,194 L228,192 Z" fill="var(--secondary)" stroke="var(--outline)" stroke-width="2.5"/>
+            <circle cx="238" cy="174" r="24" fill="none" stroke="var(--secondary)" stroke-width="2.5" stroke-dasharray="4 3"/>
+            <text x="242" y="132" text-anchor="middle" font-family="Lexend" font-size="11" font-weight="600" fill="var(--secondary)">Gouvernail d’étambot</text>
+            <path d="M76,120 L40,120 M48,113 L40,120 L48,127" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            <text x="64" y="104" text-anchor="middle" font-family="Lexend" font-size="11" font-weight="600" fill="var(--primary)">Sens d’avance</text>
+          </svg>
+        `;
+      }
+      // imprimerie
+      return `
+        <svg viewBox="0 0 320 240" role="img" aria-label="Schéma de presse d'imprimerie de Gutenberg et lettres mobiles">
+          <rect x="64" y="42" width="16" height="156" fill="var(--data-4)" stroke="var(--outline)" stroke-width="2.5"/>
+          <rect x="240" y="42" width="16" height="156" fill="var(--data-4)" stroke="var(--outline)" stroke-width="2.5"/>
+          <rect x="52" y="34" width="216" height="20" rx="6" fill="var(--data-4)" stroke="var(--outline)" stroke-width="2.5"/>
+          <rect x="74" y="140" width="172" height="22" rx="4" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="2.5"/>
+          <rect x="150" y="54" width="20" height="54" fill="var(--tertiary)" stroke="var(--outline)" stroke-width="2"/>
+          <rect x="108" y="108" width="104" height="18" rx="4" fill="var(--primary)" stroke="var(--outline)" stroke-width="2"/>
+          <line x1="160" y1="80" x2="226" y2="80" stroke="var(--secondary)" stroke-width="6" stroke-linecap="round"/>
+          <rect x="92" y="172" width="32" height="26" rx="4" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="2"/>
+          <text x="108" y="191" text-anchor="middle" font-family="DM Serif Display" font-size="18" fill="var(--on-surface)">A</text>
+          <rect x="144" y="172" width="32" height="26" rx="4" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="2"/>
+          <text x="160" y="191" text-anchor="middle" font-family="DM Serif Display" font-size="18" fill="var(--on-surface)">B</text>
+          <rect x="196" y="172" width="32" height="26" rx="4" fill="var(--surface-container-low)" stroke="var(--outline)" stroke-width="2"/>
+          <text x="212" y="191" text-anchor="middle" font-family="DM Serif Display" font-size="18" fill="var(--on-surface)">C</text>
+        </svg>
+      `;
+    }
+
+    function renderVoyageMap(routeKey) {
+      const svgEl = document.getElementById(`voyage-map-svg`);
+      if (!svgEl || !window.d3) return;
+      const d3 = window.d3;
+      const route = ROUTE_DATA[routeKey] || ROUTE_DATA.all;
+      const w = 560;
+      const h = 310;
+
+      const svg = d3.select(svgEl);
+      svg.selectAll(`*`).remove();
+
+      const projection = (routeKey === `magellan` || routeKey === `cook` || routeKey === `all`)
+        ? d3.geoNaturalEarth1()
+            .rotate(routeKey === `cook` ? [-155, 0] : [0, 0])
+            .fitExtent([[16, 14], [w - 16, h - 14]], { type: `Sphere` })
+        : d3.geoNaturalEarth1()
+            .center(route.center)
+            .scale(route.scale)
+            .translate([w / 2, h / 2]);
+
+      const path = d3.geoPath(projection);
+
+      svg.append(`path`)
+        .datum({ type: `Sphere` })
+        .attr(`class`, `map-sphere`)
+        .attr(`d`, path);
+
+      svg.append(`path`)
+        .datum(d3.geoGraticule10())
+        .attr(`class`, `map-graticule`)
+        .attr(`d`, path);
+
+      if (appState.worldGeo) {
+        svg.append(`g`)
+          .selectAll(`path`)
+          .data(appState.worldGeo.features)
+          .join(`path`)
+          .attr(`class`, `map-land`)
+          .attr(`d`, path);
+      } else {
+        svg.append(`text`)
+          .attr(`x`, w / 2)
+          .attr(`y`, h / 2)
+          .attr(`text-anchor`, `middle`)
+          .attr(`class`, `map-label`)
+          .text(`Chargement de la carte vectorielle…`);
+      }
+
+      if (routeKey === `all`) {
+        const keys = [`colomb`, `vasco`, `magellan`, `marcopolo`];
+        keys.forEach(k => {
+          const r = ROUTE_DATA[k];
+          if (!r) return;
+          svg.append(`path`)
+            .datum({ type: `LineString`, coordinates: r.coords })
+            .attr(`class`, `map-route`)
+            .attr(`d`, path);
+        });
+      } else if (route.coords && route.coords.length > 1) {
+        svg.append(`path`)
+          .datum({ type: `LineString`, coordinates: route.coords })
+          .attr(`class`, `map-route`)
+          .attr(`d`, path);
+      }
+
+      (route.labels || []).forEach(pt => {
+        const xy = projection(pt.coord);
+        if (!xy) return;
+        svg.append(`circle`)
+          .attr(`cx`, xy[0])
+          .attr(`cy`, xy[1])
+          .attr(`r`, pt.kind === `mid` ? 5 : 6.5)
+          .attr(`class`, pt.kind === `start` ? `map-pin-start` : `map-pin-end`);
+
+        svg.append(`text`)
+          .attr(`x`, xy[0])
+          .attr(`y`, xy[1] - 10)
+          .attr(`text-anchor`, `middle`)
+          .attr(`class`, `map-label`)
+          .text(pt.name);
+      });
+    }
+
+    function submitAnswer(chosenIndex) {
+      const g = appState.game;
+      if (!g.active || g.answered) return;
+      g.answered = true;
+
+      const q = g.questions[g.index];
+      const isCorrect = chosenIndex === q._currentCorrectIndex;
+
+      const buttons = document.querySelectorAll(`#options-container .option-btn`);
+      buttons.forEach((btn, idx) => {
+        btn.disabled = true;
+        if (idx === q._currentCorrectIndex) {
+          btn.classList.add(`is-correct`);
+        } else if (idx === chosenIndex && !isCorrect) {
+          btn.classList.add(`is-wrong`);
+        }
+      });
+
+      let earned = 0;
+      if (isCorrect) {
+        g.correctCount += 1;
+        g.streak += 1;
+        if (g.streak > g.bestStreak) g.bestStreak = g.streak;
+        earned = 100 + (g.streak >= 2 ? 25 : 0);
+        g.score += earned;
+      } else {
+        g.streak = 0;
+      }
+
+      const hudScore = document.getElementById(`hud-score`);
+      const hudStreak = document.getElementById(`hud-streak`);
+      const accText = document.getElementById(`hud-accuracy-text`);
+      if (hudScore) hudScore.textContent = `${g.score} pts`;
+      if (hudStreak) hudStreak.textContent = `Série : ${g.streak}`;
+      if (accText) {
+        accText.textContent = g.correctCount <= 1
+          ? `${g.correctCount} bonne réponse`
+          : `${g.correctCount} bonnes réponses`;
+      }
+
+      const feedbackBox = document.getElementById(`feedback-box`);
+      const verdict = document.getElementById(`feedback-verdict`);
+      const points = document.getElementById(`feedback-points`);
+      const expl = document.getElementById(`feedback-explanation`);
+      const nextBtn = document.getElementById(`next-question-btn`);
+
+      if (feedbackBox) {
+        feedbackBox.classList.remove(`hidden`, `ok`, `ko`);
+        feedbackBox.classList.add(isCorrect ? `ok` : `ko`);
+      }
+      if (verdict) {
+        verdict.textContent = isCorrect ? `Bien joué, cap respecté !` : `Pas tout à fait, voici le repère exact :`;
+      }
+      if (points) {
+        if (isCorrect) {
+          points.textContent = g.streak >= 2 ? `+${earned} pts (dont +25 série)` : `+${earned} pts`;
+        } else {
+          points.textContent = `+0 pt`;
+        }
+      }
+      if (expl) expl.textContent = q.explanation;
+
+      const nextLbl = document.getElementById(`next-btn-label`);
+      if (nextLbl) {
+        const isLast = g.index >= g.questions.length - 1;
+        nextLbl.textContent = isLast ? `Voir mon résultat final` : `Défi suivant`;
+      }
+    }
+
+    function nextQuestion() {
+      const g = appState.game;
+      if (!g.active) return;
+      if (g.index < g.questions.length - 1) {
+        g.index += 1;
+        renderQuestion();
+      } else {
+        finishExpedition();
+      }
+    }
+
+    async function finishExpedition() {
+      const g = appState.game;
+      g.active = false;
+      const total = g.questions.length;
+      const accuracy = total > 0 ? Math.round((g.correctCount / total) * 100) : 0;
+      const rank = computeRank(accuracy);
+
+      const entry = {
+        id: `${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        player: g.playerName,
+        mode: g.mode,
+        score: g.score,
+        correct: g.correctCount,
+        total: total,
+        accuracy: accuracy,
+        bestStreak: g.bestStreak,
+        rank: rank,
+        dateIso: new Date().toISOString()
+      };
+
+      appState.scores.unshift(entry);
+      if (appState.scores.length > 200) {
+        appState.scores = appState.scores.slice(0, 200);
+      }
+
+      const gameView = document.getElementById(`view-game`);
+      const resultView = document.getElementById(`view-result`);
+      if (gameView) gameView.classList.add(`hidden`);
+      if (resultView) resultView.classList.remove(`hidden`);
+
+      const rHead = document.getElementById(`result-headline`);
+      const rSub = document.getElementById(`result-subline`);
+      const rRank = document.getElementById(`result-rank-chip`);
+      const rScore = document.getElementById(`res-score`);
+      const rMission = document.getElementById(`res-mission`);
+      const rAcc = document.getElementById(`res-accuracy`);
+      const rCorrect = document.getElementById(`res-correct-count`);
+      const rStreak = document.getElementById(`res-streak`);
+
+      if (rHead) rHead.textContent = `Bravo ${g.playerName} !`;
+      if (rSub) rSub.textContent = `Tu as terminé la mission « ${MISSION_LABELS[g.mode] || `Expédition`} ».`;
+      if (rRank) rRank.textContent = rank;
+      if (rScore) rScore.textContent = `${g.score} pts`;
+      if (rMission) rMission.textContent = MISSION_LABELS[g.mode] || `Expédition`;
+      if (rAcc) rAcc.textContent = `${accuracy} %`;
+      if (rCorrect) rCorrect.textContent = `${g.correctCount} / ${total} bonnes réponses`;
+      if (rStreak) rStreak.textContent = String(g.bestStreak);
+
+      renderScoreboard();
+      renderReturningPlayers();
+      await saveAppState();
+      refreshIcons();
+    }
+
+    function toggleRevisionDeck() {
+      const sec = document.getElementById(`fiches-revision`);
+      const btn = document.getElementById(`toggle-revision-btn`);
+      if (!sec || !btn) return;
+      const willShow = sec.classList.contains(`hidden`);
+      if (willShow) {
+        sec.classList.remove(`hidden`);
+        btn.setAttribute(`aria-expanded`, `true`);
+        filterRevision(`all`);
+      } else {
+        sec.classList.add(`hidden`);
+        btn.setAttribute(`aria-expanded`, `false`);
+      }
+    }
+
+    function filterRevision(filter) {
+      const grid = document.getElementById(`revision-grid`);
+      if (!grid) return;
+      const filterBtns = document.querySelectorAll(`[data-rev-filter]`);
+      filterBtns.forEach(b => {
+        if (b.dataset.revFilter === filter) {
+          b.classList.remove(`btn-tertiary`);
+          b.classList.add(`btn-ink`);
+        } else {
+          b.classList.remove(`btn-ink`);
+          b.classList.add(`btn-tertiary`);
+        }
+      });
+
+      const items = filter === `all`
+        ? REVISION_CARDS
+        : REVISION_CARDS.filter(c => c.type === filter);
+
+      grid.innerHTML = ``;
+      items.forEach(card => {
+        const el = document.createElement(`article`);
+        el.className = `rev-card`;
+        const dateSpan = document.createElement(`span`);
+        dateSpan.className = `rev-date`;
+        dateSpan.textContent = card.date;
+
+        const title = document.createElement(`h3`);
+        title.textContent = card.name;
+
+        const text = document.createElement(`p`);
+        text.textContent = card.summary;
+
+        el.appendChild(dateSpan);
+        el.appendChild(title);
+        el.appendChild(text);
+        grid.appendChild(el);
+      });
+    }
+
+    function populatePlayerFilter() {
+      const sel = document.getElementById(`filter-player`);
+      if (!sel) return;
+      const currentVal = sel.value || `all`;
+      const names = [];
+      appState.scores.forEach(s => {
+        if (s.player && !names.includes(s.player)) names.push(s.player);
+      });
+      names.sort((a, b) => a.localeCompare(b, `fr`));
+
+      sel.innerHTML = `<option value="all">Tous les joueurs</option>`;
+      names.forEach(n => {
+        const opt = document.createElement(`option`);
+        opt.value = n;
+        opt.textContent = n;
+        sel.appendChild(opt);
+      });
+      sel.value = names.includes(currentVal) ? currentVal : `all`;
+    }
+
+    function renderScoreboard() {
+      const totalGames = appState.scores.length;
+      const navCount = document.getElementById(`nav-score-count`);
+      const totalBadge = document.getElementById(`scoreboard-total-badge`);
+      if (navCount) navCount.textContent = String(totalGames);
+      if (totalBadge) {
+        totalBadge.textContent = totalGames <= 1 ? `${totalGames} partie` : `${totalGames} parties`;
+      }
+
+      const emptyBox = document.getElementById(`scores-empty-state`);
+      const popBox = document.getElementById(`scores-populated`);
+      if (totalGames === 0) {
+        if (emptyBox) emptyBox.classList.remove(`hidden`);
+        if (popBox) popBox.classList.add(`hidden`);
+        return;
+      }
+      if (emptyBox) emptyBox.classList.add(`hidden`);
+      if (popBox) popBox.classList.remove(`hidden`);
+
+      populatePlayerFilter();
+
+      // KPIs
+      let bestEntry = appState.scores[0];
+      let sumAcc = 0;
+      const uniquePlayers = [];
+      appState.scores.forEach(s => {
+        if (s.score > bestEntry.score) bestEntry = s;
+        sumAcc += Number(s.accuracy || 0);
+        if (s.player && !uniquePlayers.includes(s.player)) uniquePlayers.push(s.player);
+      });
+      const avgAcc = Math.round(sumAcc / totalGames);
+
+      const kpiGames = document.getElementById(`kpi-games`);
+      const kpiBest = document.getElementById(`kpi-best-score`);
+      const kpiBestPlayer = document.getElementById(`kpi-best-player`);
+      const kpiAvg = document.getElementById(`kpi-avg-accuracy`);
+      const kpiPlayers = document.getElementById(`kpi-players-count`);
+
+      if (kpiGames) kpiGames.textContent = String(totalGames);
+      if (kpiBest) kpiBest.textContent = `${bestEntry.score} pts`;
+      if (kpiBestPlayer) kpiBestPlayer.textContent = `par ${bestEntry.player}`;
+      if (kpiAvg) kpiAvg.textContent = `${avgAcc} %`;
+      if (kpiPlayers) kpiPlayers.textContent = String(uniquePlayers.length);
+
+      // Filter & sort table
+      const pFilterEl = document.getElementById(`filter-player`);
+      const mFilterEl = document.getElementById(`filter-mode`);
+      const sortEl = document.getElementById(`sort-scores`);
+      const pFilter = pFilterEl ? pFilterEl.value : `all`;
+      const mFilter = mFilterEl ? mFilterEl.value : `all`;
+      const sortBy = sortEl ? sortEl.value : `score-desc`;
+
+      let rows = appState.scores.filter(s => {
+        if (pFilter !== `all` && s.player !== pFilter) return false;
+        if (mFilter !== `all` && s.mode !== mFilter) return false;
+        return true;
+      });
+
+      rows.sort((a, b) => {
+        if (sortBy === `date-desc`) return new Date(b.dateIso) - new Date(a.dateIso);
+        if (sortBy === `accuracy-desc`) return b.accuracy - a.accuracy || b.score - a.score;
+        return b.score - a.score || b.accuracy - a.accuracy;
+      });
+
+      const countLbl = document.getElementById(`filtered-count-label`);
+      if (countLbl) {
+        countLbl.textContent = rows.length <= 1 ? `${rows.length} résultat affiché` : `${rows.length} résultats affichés`;
+      }
+
+      const tbody = document.getElementById(`scores-table-body`);
+      if (tbody) {
+        tbody.innerHTML = ``;
+        rows.forEach((s, idx) => {
+          const tr = document.createElement(`tr`);
+          if (s.id === bestEntry.id) tr.className = `top-row`;
+
+          const tdRank = document.createElement(`td`);
+          tdRank.textContent = String(idx + 1);
+
+          const tdPlayer = document.createElement(`td`);
+          const strongName = document.createElement(`strong`);
+          strongName.textContent = s.player;
+          tdPlayer.appendChild(strongName);
+
+          const tdMode = document.createElement(`td`);
+          tdMode.textContent = MISSION_LABELS[s.mode] || s.mode;
+
+          const tdScore = document.createElement(`td`);
+          tdScore.textContent = `${s.score} pts`;
+
+          const tdAcc = document.createElement(`td`);
+          tdAcc.textContent = `${s.accuracy} % (${s.correct}/${s.total})`;
+
+          const tdGrade = document.createElement(`td`);
+          const badge = document.createElement(`span`);
+          badge.className = `chip chip-sage`;
+          badge.textContent = s.rank;
+          tdGrade.appendChild(badge);
+
+          const tdDate = document.createElement(`td`);
+          tdDate.textContent = formatDateFr(s.dateIso);
+
+          tr.appendChild(tdRank);
+          tr.appendChild(tdPlayer);
+          tr.appendChild(tdMode);
+          tr.appendChild(tdScore);
+          tr.appendChild(tdAcc);
+          tr.appendChild(tdGrade);
+          tr.appendChild(tdDate);
+          tbody.appendChild(tr);
+        });
+      }
+
+      renderScoresChart();
+    }
+
+    function renderScoresChart() {
+      const svg = document.getElementById(`scores-bar-svg`);
+      if (!svg) return;
+
+      // Aggregate best score per player
+      const bestByPlayer = {};
+      appState.scores.forEach(s => {
+        if (!s.player) return;
+        if (!bestByPlayer[s.player] || s.score > bestByPlayer[s.player]) {
+          bestByPlayer[s.player] = s.score;
+        }
+      });
+
+      const entries = Object.keys(bestByPlayer)
+        .map(name => ({ name: name, score: bestByPlayer[name] }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8);
+
+      const barHeight = 26;
+      const gap = 12;
+      const topPad = 14;
+      const leftPad = 104;
+      const rightPad = 62;
+      const chartW = 420;
+      const totalH = Math.max(140, topPad + entries.length * (barHeight + gap) + 12);
+
+      svg.setAttribute(`viewBox`, `0 0 ${chartW} ${totalH}`);
+      svg.innerHTML = ``;
+
+      const maxScore = Math.max(100, entries.reduce((m, e) => Math.max(m, e.score), 0));
+      const usableW = chartW - leftPad - rightPad;
+      const palette = [`var(--data-1)`, `var(--data-2)`, `var(--data-3)`, `var(--data-4)`];
+
+      // Baseline
+      const axis = document.createElementNS(`http://www.w3.org/2000/svg`, `line`);
+      axis.setAttribute(`x1`, String(leftPad));
+      axis.setAttribute(`x2`, String(leftPad));
+      axis.setAttribute(`y1`, `8`);
+      axis.setAttribute(`y2`, String(totalH - 8));
+      axis.setAttribute(`stroke`, `var(--outline)`);
+      axis.setAttribute(`stroke-width`, `2`);
+      svg.appendChild(axis);
+
+      entries.forEach((entry, i) => {
+        const y = topPad + i * (barHeight + gap);
+        const w = Math.max(12, Math.round((entry.score / maxScore) * usableW));
+
+        const lbl = document.createElementNS(`http://www.w3.org/2000/svg`, `text`);
+        lbl.setAttribute(`x`, String(leftPad - 8));
+        lbl.setAttribute(`y`, String(y + barHeight / 2 + 4));
+        lbl.setAttribute(`text-anchor`, `end`);
+        lbl.setAttribute(`font-family`, `Lexend`);
+        lbl.setAttribute(`font-size`, `12`);
+        lbl.setAttribute(`font-weight`, `500`);
+        lbl.setAttribute(`fill`, `var(--on-surface)`);
+        lbl.textContent = entry.name.length > 12 ? `${entry.name.slice(0, 11)}…` : entry.name;
+        svg.appendChild(lbl);
+
+        const rect = document.createElementNS(`http://www.w3.org/2000/svg`, `rect`);
+        rect.setAttribute(`x`, String(leftPad));
+        rect.setAttribute(`y`, String(y));
+        rect.setAttribute(`width`, String(w));
+        rect.setAttribute(`height`, String(barHeight));
+        rect.setAttribute(`rx`, `13`);
+        rect.setAttribute(`fill`, palette[i % palette.length]);
+        svg.appendChild(rect);
+
+        const val = document.createElementNS(`http://www.w3.org/2000/svg`, `text`);
+        val.setAttribute(`x`, String(leftPad + w + 8));
+        val.setAttribute(`y`, String(y + barHeight / 2 + 4));
+        val.setAttribute(`font-family`, `Lexend`);
+        val.setAttribute(`font-size`, `12`);
+        val.setAttribute(`font-weight`, `600`);
+        val.setAttribute(`fill`, `var(--on-surface)`);
+        val.textContent = `${entry.score}`;
+        svg.appendChild(val);
+      });
+    }
+
+    function exportScoresCsv() {
+      if (appState.scores.length === 0) return;
+      const header = [`Joueur`, `Mission`, `Score`, `Bonnes_reponses`, `Total_questions`, `Precision_pct`, `Meilleure_serie`, `Grade`, `Date`];
+      const lines = [header.join(`,`)];
+      appState.scores.forEach(s => {
+        const safeName = `"${String(s.player || ``).replace(/"/g, `""`)}"`;
+        const safeMission = `"${String(MISSION_LABELS[s.mode] || s.mode).replace(/"/g, `""`)}"`;
+        const safeRank = `"${String(s.rank || ``).replace(/"/g, `""`)}"`;
+        lines.push([
+          safeName,
+          safeMission,
+          s.score,
+          s.correct,
+          s.total,
+          s.accuracy,
+          s.bestStreak || 0,
+          safeRank,
+          formatDateFr(s.dateIso)
+        ].join(`,`));
+      });
+      const csvContent = lines.join(`\n`);
+      if (window.notebookAppApi && typeof window.notebookAppApi.triggerFileDownload === `function`) {
+        window.notebookAppApi.triggerFileDownload({
+          content: csvContent,
+          contentType: `text/csv`,
+          encoding: `UTF-8`,
+          filename: `scores_grandes_decouvertes.csv`
+        });
+      }
+    }
+
+    async function handleClearScores(btn) {
+      if (!btn) return;
+      if (btn.dataset.armed !== `true`) {
+        btn.dataset.armed = `true`;
+        btn.classList.remove(`btn-tertiary`);
+        btn.classList.add(`btn-danger`);
+        btn.textContent = `Confirmer la suppression`;
+        return;
+      }
+      btn.dataset.armed = `false`;
+      btn.classList.remove(`btn-danger`);
+      btn.classList.add(`btn-tertiary`);
+      btn.innerHTML = `<i data-lucide="trash-2" width="16" height="16" aria-hidden="true"></i> Effacer les scores`;
+      appState.scores = [];
+      renderScoreboard();
+      renderReturningPlayers();
+      await saveAppState();
+      refreshIcons();
+    }
+
+    function loadWorldGeometry() {
+      if (!window.d3 || !window.topojson) return;
+      fetch(`https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json`)
+        .then(r => r.json())
+        .then(topo => {
+          appState.worldGeo = window.topojson.feature(topo, topo.objects.countries);
+          if (appState.game.active) {
+            const q = appState.game.questions[appState.game.index];
+            if (q && q.visualType === `map`) {
+              renderVoyageMap(q.routeKey || `all`);
+            }
+          }
+        })
+        .catch(() => {
+          appState.worldGeo = null;
+        });
+    }
+
+    async function initApp() {
+      let saved = null;
+      if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === `function`) {
+        try {
+          saved = await window.notebookAppApi.getAppState();
+        } catch (e) {
+          saved = null;
+        }
+      }
+      if (saved && Array.isArray(saved.scores)) {
+        appState.scores = saved.scores;
+      }
+      if (saved && typeof saved.lastPlayer === `string` && saved.lastPlayer.trim()) {
+        appState.lastPlayer = saved.lastPlayer.trim();
+        const input = document.getElementById(`player-name-input`);
+        if (input) input.value = appState.lastPlayer;
+      }
+
+      selectMission(`grande`);
+      renderReturningPlayers();
+      renderScoreboard();
+      refreshIcons();
+      loadWorldGeometry();
+
+      if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === `function`) {
+        window.notebookAppApi.notifyAppReady();
+      }
+    }
+
+    document.addEventListener(`DOMContentLoaded`, initApp);
+  </script>
+</body>
+</html>
